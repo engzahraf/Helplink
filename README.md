@@ -10,19 +10,51 @@ HelpLink is a student support request portal. Students can register, submit requ
 
 ## Run with Docker
 
-1. Configure the database connection and other required variables in `backend/.env`. See [backend setup](backend/README.md#environment-variables) for the required values.
-2. From the project root, build and start the services:
+Docker Compose runs the full stack (`frontend`, `backend`, and `mysql` 8.0) without requiring a separate MySQL installation on the host. On a fresh volume, MySQL automatically creates the `helplink_db` tables from `backend/database/schema.sql`, and the backend waits until MySQL passes its healthcheck.
 
-   ```sh
-   docker compose up --build
+1. Ensure `backend/.env` is configured for the Docker `mysql` service:
+
+   ```env
+   DB_HOST=mysql
+   DB_PORT=3306
+   DB_USER=root
+   DB_PASSWORD=19965
+   DB_NAME=helplink_db
    ```
 
-3. Open [http://localhost:8080](http://localhost:8080). Set `FRONTEND_PORT` in your shell or a root `.env` file to use a different host port.
+   See [backend setup](backend/README.md#environment-variables) for the remaining variables (`JWT_SECRET`, `PORT`, `FRONTEND_URL`).
 
-The frontend image can also be built independently:
+2. From the project root, build and start all services:
+
+   ```sh
+   docker compose up -d --build
+   ```
+
+3. (Optional) Seed the default admin account (`administrative` / `123@123`):
+
+   ```sh
+   docker compose exec backend node database/seed.js
+   ```
+
+4. Open [http://localhost:8080](http://localhost:8080). Set `FRONTEND_PORT` in your shell or a root `.env` file to use a different host port.
+
+If an existing `helplink_mysql_data` volume was initialized without the schema tables, recreate the stack with a clean volume (this removes existing database data):
+
+```sh
+docker compose down -v
+docker compose up -d --build
+```
+
+The frontend and backend images can also be built and run independently:
 
 ```sh
 docker build -t helplink-frontend:latest ./Frontend
+docker run -d --name helplink-frontend -p 8080:80 helplink-frontend:latest
+```
+
+```sh
+docker build -t helplink-backend:latest ./backend
+docker run -d --name helplink-backend --env-file ./backend/.env -p 5000:5000 helplink-backend:latest
 ```
 
 ## Run locally
