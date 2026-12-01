@@ -47,3 +47,13 @@ CREATE TABLE IF NOT EXISTS notifications (
   INDEX idx_is_read (is_read),
   INDEX idx_created_at (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Default Admin Account (username: administrative, password: 123@123)
+INSERT IGNORE INTO users (username, name, email, password, role)
+VALUES (
+  'administrative',
+  'System Administrator',
+  'admin@helplink.local',
+  '$2b$10$wDzdOBgbrPP9VWjNM5DHn.iZ4UrDNgZFu5iPFuyrfcT2DSG3iynbW',
+  'admin'
+);
