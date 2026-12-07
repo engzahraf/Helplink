@@ -1,0 +1,102 @@
+pipeline {
+    agent any
+
+    options {
+        disableConcurrentBuilds()
+        timestamps()
+    }
+
+    parameters {
+        string(
+            name: 'DEPLOY_HOST',
+            defaultValue: '',
+            description: 'DNS name or public IP of the Linux deployment VM'
+        )
+    }
+
+    environment {
+        FRONTEND_IMAGE = 'fatheehazeenath/helplink-frontend:latest'
+        BACKEND_IMAGE = 'fatheehazeenath/helplink-backend:latest'
+    }
+
+    stages {
+        stage('Validate deployment settings') {
+            steps {
+                script {
+                    if (!params.DEPLOY_HOST?.trim()) {
+                        error('Set DEPLOY_HOST to the public DNS name or IP of your Linux VM.')
+                    }
+                }
+            }
+        }
+
+        stage('Deploy containers') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'docker-hub-cred',
+                        usernameVariable: 'DOCKERHUB_USER',
+                        passwordVariable: 'DOCKERHUB_TOKEN'
+                    ),
+                    sshUserPrivateKey(
+                        credentialsId: 'helplink-deploy-ssh',
+                        keyFileVariable: 'DEPLOY_SSH_KEY',
+                        usernameVariable: 'DEPLOY_SSH_USER'
+                    )
+                ]) {
+                    sh(script: '''
+                        set -eu
+                        TARGET="$DEPLOY_SSH_USER@$DEPLOY_HOST"
+                        SSH="ssh -i $DEPLOY_SSH_KEY -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
+
+                        # Pass the registry credentials through SSH stdin, not as command arguments.
+                        {
+                            printf '%s\n' "$DOCKERHUB_USER"
+                            printf '%s\n' "$DOCKERHUB_TOKEN"
+                        } | $SSH "$TARGET" '
+                            IFS= read -r username
+                            IFS= read -r token
+                            printf "%s" "$token" | docker login --username "$username" --password-stdin
+                        '
+
+                        $SSH "$TARGET" 'bash -s' <<'REMOTE_SCRIPT'
+                        set -eu
+                        trap 'docker logout >/dev/null 2>&1 || true' EXIT
+
+                        if [ ! -f /opt/helplink/backend.env ]; then
+                            echo "Missing /opt/helplink/backend.env on the deployment VM." >&2
+                            exit 1
+                        fi
+
+                        docker network inspect helplink >/dev/null 2>&1 || docker network create helplink >/dev/null
+                        docker pull fatheehazeenath/helplink-frontend:latest
+                        docker pull fatheehazeenath/helplink-backend:latest
+
+                        docker rm -f helplink-frontend helplink-backend >/dev/null 2>&1 || true
+
+                        docker run -d \
+                            --name helplink-backend \
+                            --network helplink \
+                            --network-alias backend \
+                            --restart unless-stopped \
+                            --env-file /opt/helplink/backend.env \
+                            fatheehazeenath/helplink-backend:latest
+
+                        docker run -d \
+                            --name helplink-frontend \
+                            --network helplink \
+                            --restart unless-stopped \
+                            -p 80:80 \
+                            fatheehazeenath/helplink-frontend:latest
+
+                        sleep 5
+                        docker exec helplink-frontend wget -qO- http://127.0.0.1/healthz >/dev/null
+                        docker exec helplink-backend node -e "fetch('http://127.0.0.1:5000/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"
+                        echo "HelpLink deployment is healthy."
+                        REMOTE_SCRIPT
+                    '''.stripIndent())
+                }
+            }
+        }
+    }
+}
