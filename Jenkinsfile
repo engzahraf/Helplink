@@ -1,12 +1,6 @@
 pipeline {
     agent any
 
-    environment {
-        FRONTEND_IMAGE = 'ghcr.io/engzahraf/helplink-frontend'
-        BACKEND_IMAGE = 'ghcr.io/engzahraf/helplink-backend'
-        MYSQL_IMAGE = 'ghcr.io/engzahraf/helplink-mysql'
-    }
-
     stages {
         stage('Checkout') {
             steps {
@@ -14,56 +8,41 @@ pipeline {
             }
         }
 
-        stage('Prepare image tags') {
+        stage('Build Frontend Image') {
             steps {
-                script {
-                    // Multibranch Pipeline sets TAG_NAME for a tag build.
-                    env.IMAGE_TAG = env.TAG_NAME ?: 'latest'
-                    env.COMMIT_TAG = env.GIT_COMMIT.take(12)
-                }
+                sh 'docker build -t fatheehazeenath/helplink-frontend:latest ./Frontend'
             }
         }
 
-        stage('Build Docker images') {
+        stage('Build Backend Image') {
             steps {
-                sh '''
-                    docker build -t "$FRONTEND_IMAGE:$IMAGE_TAG" -t "$FRONTEND_IMAGE:sha-$COMMIT_TAG" ./Frontend
-                    docker build -t "$BACKEND_IMAGE:$IMAGE_TAG" -t "$BACKEND_IMAGE:sha-$COMMIT_TAG" ./backend
-                    docker build -f ./backend/Dockerfile.mysql -t "$MYSQL_IMAGE:$IMAGE_TAG" -t "$MYSQL_IMAGE:sha-$COMMIT_TAG" ./backend
-                '''
+                sh 'docker build -t fatheehazeenath/helplink-backend:latest ./backend'
             }
         }
 
-        stage('Publish images to GHCR') {
-            when {
-                anyOf {
-                    branch 'main'
-                    buildingTag()
-                }
-            }
+        stage('Login to Docker Hub') {
             steps {
                 withCredentials([usernamePassword(
-                    credentialsId: 'ghcr-credentials',
-                    usernameVariable: 'GHCR_USER',
-                    passwordVariable: 'GHCR_TOKEN'
+                    credentialsId: 'docker-hub-cred',
+                    usernameVariable: 'DOCKERHUB_USER',
+                    passwordVariable: 'DOCKERHUB_TOKEN'
                 )]) {
-                    sh '''
-                        echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-                        docker push "$FRONTEND_IMAGE:$IMAGE_TAG"
-                        docker push "$FRONTEND_IMAGE:sha-$COMMIT_TAG"
-                        docker push "$BACKEND_IMAGE:$IMAGE_TAG"
-                        docker push "$BACKEND_IMAGE:sha-$COMMIT_TAG"
-                        docker push "$MYSQL_IMAGE:$IMAGE_TAG"
-                        docker push "$MYSQL_IMAGE:sha-$COMMIT_TAG"
-                    '''
+                    sh 'echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USER" --password-stdin'
                 }
+            }
+        }
+
+        stage('Push Images') {
+            steps {
+                sh 'docker push fatheehazeenath/helplink-frontend:latest'
+                sh 'docker push fatheehazeenath/helplink-backend:latest'
             }
         }
     }
 
     post {
         always {
-            sh 'docker logout ghcr.io || true'
+            sh 'docker logout || true'
         }
     }
 }
