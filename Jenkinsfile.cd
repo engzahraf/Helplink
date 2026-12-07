@@ -122,10 +122,10 @@ volumes:
                             fi
                         done
 
-                        $SSH "$TARGET" 'umask 077; mkdir -p /opt/helplink/database'
-                        $SCP "$DEPLOY_ENV_FILE" "$TARGET:/opt/helplink/.env"
-                        $SCP docker-compose.cd.yml "$TARGET:/opt/helplink/docker-compose.cd.yml"
-                        $SCP backend/database/schema.sql "$TARGET:/opt/helplink/database/schema.sql"
+                        $SSH "$TARGET" 'umask 077; mkdir -p /home/user/helplink/database'
+                        $SCP "$DEPLOY_ENV_FILE" "$TARGET:/home/user/helplink/.env"
+                        $SCP docker-compose.cd.yml "$TARGET:/home/user/helplink/docker-compose.cd.yml"
+                        $SCP backend/database/schema.sql "$TARGET:/home/user/helplink/database/schema.sql"
 
                         # Send Docker Hub credentials over SSH stdin; never put the token in command arguments.
                         {
@@ -139,7 +139,7 @@ volumes:
 
                         $SSH "$TARGET" 'bash -s' <<'REMOTE_SCRIPT'
                         set -eu
-                        cd /opt/helplink
+                        cd /home/user/helplink
                         trap 'docker logout >/dev/null 2>&1 || true' EXIT
 
                         chmod 600 .env
