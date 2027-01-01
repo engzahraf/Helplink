@@ -9,3 +9,5 @@ crash.log
 *.tfvars
 .env
 .env.*
+!.env.example
+!*.tfvars.example

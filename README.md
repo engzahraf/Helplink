@@ -12,7 +12,7 @@ HelpLink is a student support request portal. Students can register, submit requ
 
 Docker Compose runs the full stack (`frontend`, `backend`, and `mysql` 8.0) without requiring a separate MySQL installation on the host. On a fresh volume, MySQL automatically creates the `helplink_db` tables from `backend/database/schema.sql`, and the backend waits until MySQL passes its healthcheck.
 
-1. Ensure `backend/.env` is configured for the Docker `mysql` service:
+1. Copy `backend/.env.example` to `backend/.env`. It is already configured for the Docker `mysql` service:
 
    ```env
    DB_HOST=mysql
@@ -36,7 +36,7 @@ Docker Compose runs the full stack (`frontend`, `backend`, and `mysql` 8.0) with
    docker compose exec backend node database/seed.js
    ```
 
-4. Open [http://localhost:8080](http://localhost:8080). Set `FRONTEND_PORT` in your shell or a root `.env` file to use a different host port.
+4. Open [http://localhost:5173](http://localhost:5173).
 
 If an existing `helplink_mysql_data` volume was initialized without the schema tables, recreate the stack with a clean volume (this removes existing database data):
 
@@ -56,6 +56,19 @@ docker run -d --name helplink-frontend -p 8080:80 helplink-frontend:latest
 docker build -t helplink-backend:latest ./backend
 docker run -d --name helplink-backend --env-file ./backend/.env -p 5000:5000 helplink-backend:latest
 ```
+
+## CI/CD and deployment
+
+| Part | File |
+| --- | --- |
+| CI: build and push images to Docker Hub | `Jenkinsfile` |
+| CD: deploy to the Azure VM | `Jenkinsfile.cd` |
+| Build and publish images to GHCR | `.github/workflows/cd.yml` |
+| Terraform format and validation checks | `.github/workflows/terraform.yml` |
+| Infrastructure: Azure VM and network | `terraform/helplink-infra` |
+| Deployment to a lab computer with Terraform | `terraform/local` |
+
+Follow the [step-by-step deployment and demo guide](docs/DEPLOYMENT.md).
 
 ## Run locally
 

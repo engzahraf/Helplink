@@ -10,7 +10,7 @@ pipeline {
         string(
             name: 'DEPLOY_HOST',
             defaultValue: '',
-            description: 'Public DNS name or IP of the Linux VM running Docker'
+            description: 'Public DNS name or IP of the Linux VM. Leave empty to use the HELPLINK_DEPLOY_HOST global variable.'
         )
     }
 
@@ -29,8 +29,10 @@ pipeline {
         stage('Validate deployment settings') {
             steps {
                 script {
-                    if (!params.DEPLOY_HOST?.trim()) {
-                        error('Set DEPLOY_HOST to the public DNS name or IP of your Linux VM.')
+                    // Runs started automatically after CI have no parameter value, so fall back to the global variable.
+                    env.TARGET_HOST = (params.DEPLOY_HOST?.trim() ?: env.HELPLINK_DEPLOY_HOST?.trim()) ?: ''
+                    if (!env.TARGET_HOST) {
+                        error('Set DEPLOY_HOST, or the HELPLINK_DEPLOY_HOST global variable in Jenkins, to your VM address.')
                     }
                 }
             }
@@ -110,7 +112,7 @@ volumes:
                 ]) {
                     sh(script: '''
                         set -eu
-                        TARGET="$DEPLOY_SSH_USER@$DEPLOY_HOST"
+                        TARGET="$DEPLOY_SSH_USER@$TARGET_HOST"
                         SSH="ssh -i $DEPLOY_SSH_KEY -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
                         SCP="scp -i $DEPLOY_SSH_KEY -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
 
@@ -122,10 +124,10 @@ volumes:
                             fi
                         done
 
-                        $SSH "$TARGET" 'umask 077; mkdir -p /home/user/helplink/database'
-                        $SCP "$DEPLOY_ENV_FILE" "$TARGET:/home/user/helplink/.env"
-                        $SCP docker-compose.cd.yml "$TARGET:/home/user/helplink/docker-compose.cd.yml"
-                        $SCP backend/database/schema.sql "$TARGET:/home/user/helplink/database/schema.sql"
+                        $SSH "$TARGET" 'umask 077; mkdir -p ~/helplink/database'
+                        $SCP "$DEPLOY_ENV_FILE" "$TARGET:helplink/.env"
+                        $SCP docker-compose.cd.yml "$TARGET:helplink/docker-compose.cd.yml"
+                        $SCP backend/database/schema.sql "$TARGET:helplink/database/schema.sql"
 
                         # Send Docker Hub credentials over SSH stdin; never put the token in command arguments.
                         {
@@ -139,7 +141,7 @@ volumes:
 
                         $SSH "$TARGET" 'bash -s' <<'REMOTE_SCRIPT'
                         set -eu
-                        cd /home/user/helplink
+                        cd ~/helplink
                         trap 'docker logout >/dev/null 2>&1 || true' EXIT
 
                         chmod 600 .env
@@ -150,14 +152,24 @@ volumes:
                         docker rm -f helplink-frontend helplink-backend >/dev/null 2>&1 || true
 
                         docker compose -f docker-compose.cd.yml up -d --remove-orphans --wait --wait-timeout 180
-                        docker compose -f docker-compose.cd.yml exec -T frontend wget -qO- http://127.0.0.1/healthz >/dev/null
-                        docker compose -f docker-compose.cd.yml exec -T backend node -e 'fetch("http://127.0.0.1:5000/health").then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))'
+                        # "</dev/null" matters: this script arrives on stdin, and exec would swallow the rest of it.
+                        docker compose -f docker-compose.cd.yml exec -T frontend wget -qO- http://127.0.0.1/healthz </dev/null >/dev/null
+                        docker compose -f docker-compose.cd.yml exec -T backend node -e 'fetch("http://127.0.0.1:5000/health").then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))' </dev/null
 
                         echo "HelpLink frontend, backend, and MySQL are healthy."
                         REMOTE_SCRIPT
                     '''.stripIndent())
                 }
             }
+        }
+    }
+
+    post {
+        success {
+            echo "HelpLink is live at http://${env.TARGET_HOST}:8081"
+        }
+        failure {
+            echo 'Deployment failed. Read the first error above; see docs/DEPLOYMENT.md, Troubleshooting.'
         }
     }
 }
