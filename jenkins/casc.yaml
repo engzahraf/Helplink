@@ -1,0 +1,97 @@
+# Jenkins configuration as code. Secrets are read from files that setup.sh creates on the server.
+jenkins:
+  systemMessage: "HelpLink CI/CD"
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "admin"
+          password: "${readFile:/run/helplink/admin-password}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  globalNodeProperties:
+    - envVars:
+        env:
+          - key: "HELPLINK_DEPLOY_HOST"
+            value: "${HELPLINK_DEPLOY_HOST}"
+          - key: "HELPLINK_PUBLIC_URL"
+            value: "${HELPLINK_PUBLIC_URL}"
+
+unclassified:
+  location:
+    url: "http://localhost:8082/"
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - usernamePassword:
+              scope: GLOBAL
+              id: "docker-hub-cred"
+              description: "Docker Hub"
+              username: "${DOCKERHUB_USER}"
+              password: "${readFile:/run/helplink/dockerhub-token}"
+          - basicSSHUserPrivateKey:
+              scope: GLOBAL
+              id: "helplink-deploy-ssh"
+              description: "SSH to the deployment VM"
+              username: "${DEPLOY_USER}"
+              privateKeySource:
+                directEntry:
+                  privateKey: "${readFile:/run/helplink/deploy_key}"
+          - file:
+              scope: GLOBAL
+              id: "helplink-deploy-env"
+              description: "HelpLink production settings"
+              fileName: "helplink.env"
+              secretBytes: "${readFileBase64:/run/helplink/helplink.env}"
+
+jobs:
+  - script: |
+      pipelineJob('helplink-ci') {
+        description('Builds the frontend and backend images and pushes them to Docker Hub. Starts after a push to main.')
+        properties {
+          pipelineTriggers {
+            triggers {
+              pollSCM { scmpoll_spec('H/2 * * * *') }
+            }
+          }
+        }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('https://github.com/engzahraf/Helplink.git') }
+                branch('*/main')
+              }
+            }
+            scriptPath('Jenkinsfile')
+          }
+        }
+      }
+      pipelineJob('helplink-cd') {
+        description('Deploys the images to the VM and checks that they are healthy. Starts after helplink-ci succeeds.')
+        properties {
+          pipelineTriggers {
+            triggers {
+              upstream {
+                upstreamProjects('helplink-ci')
+                threshold('SUCCESS')
+              }
+            }
+          }
+        }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('https://github.com/engzahraf/Helplink.git') }
+                branch('*/main')
+              }
+            }
+            scriptPath('Jenkinsfile.cd')
+          }
+        }
+      }

@@ -63,6 +63,7 @@ docker run -d --name helplink-backend --env-file ./backend/.env -p 5000:5000 hel
 | --- | --- |
 | CI: build and push images to Docker Hub | `Jenkinsfile` |
 | CD: deploy to the Azure VM | `Jenkinsfile.cd` |
+| Jenkins server, credentials and jobs as code | `jenkins/` |
 | Build and publish images to GHCR | `.github/workflows/cd.yml` |
 | Terraform format and validation checks | `.github/workflows/terraform.yml` |
 | Infrastructure: Azure VM and network | `terraform/helplink-infra` |

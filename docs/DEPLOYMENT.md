@@ -179,6 +179,29 @@ sudo usermod -aG docker azureuser
 
 ### 3.3 Jenkins setup (once)
 
+**Recommended: one script.** `jenkins/setup.sh` runs Jenkins on the VM itself and creates the credentials and both jobs. On the VM:
+
+```bash
+git clone https://github.com/engzahraf/Helplink.git
+```
+
+```bash
+bash Helplink/jenkins/setup.sh <VM-IP>
+```
+
+It asks for a Docker Hub access token (Read & Write) and a new Jenkins admin password. Nothing is committed to Git.
+
+Jenkins is not reachable from the internet, because it controls Docker on the VM. Open it through an SSH tunnel from any computer that has the VM's key:
+
+```bash
+ssh -i <private-key> -L 8082:localhost:8082 azureuser@<VM-IP>
+```
+
+Keep that terminal open and browse to <http://localhost:8082> (user `admin`).
+`helplink-ci` checks GitHub every two minutes and starts after a push to `main`; `helplink-cd` follows when it succeeds. Skip to 3.4.
+
+**Or set up your own Jenkins by hand:**
+
 The Jenkins machine must be Linux with `docker`, `ssh` and `scp`. It needs the Pipeline, Git, Credentials Binding, SSH Credentials and Timestamper plugins.
 
 Under **Manage Jenkins > Credentials**, add:
@@ -225,34 +248,17 @@ To make CD run automatically after CI:
 
 ## 4. Demo script for the lecturer
 
-1. Show the GitHub repository: `Jenkinsfile`, `Jenkinsfile.cd`, `terraform/`.
-2. Show Jenkins: a successful `helplink-ci` run, then `helplink-cd`.
-3. Show the images on Docker Hub under `fatheehazeenath`.
-4. In `terraform/local`, run `terraform plan` and `terraform apply`, and explain the plan.
-5. Show what Terraform manages and what is running:
+**Before they arrive:** start the VM in the Azure portal and wait about three minutes. On the lab PC, open the SSH tunnel (3.3), Jenkins at <http://localhost:8082>, the website at `http://<VM-IP>:8081`, and GitHub.
 
-   ```bash
-   terraform state list
-   ```
+1. Show the website: register a student, submit a request, reply as admin.
+2. Show the repository: `Jenkinsfile` (CI), `Jenkinsfile.cd` (CD), `jenkins/` and `terraform/`.
+3. Show the two jobs in Jenkins.
+4. Make a live change. On GitHub, open `Frontend/src/pages/Login.tsx`, click the pencil, change the text inside `<h2>Student Support Management System</h2>`, and commit to `main`.
+5. In Jenkins, `helplink-ci` starts within two minutes without anyone clicking. Use the wait to explain the pipeline. To start it at once, click **Build Now**.
+6. `helplink-cd` starts by itself when CI succeeds.
+7. Refresh the sign-in page (Ctrl+Shift+R). The new text is live.
 
-   ```bash
-   docker ps
-   ```
-
-6. Open the site. Register a student and submit a request.
-7. Sign out and sign in as admin (`administrative` / `123@123`). Reply and change the status.
-8. Sign back in as the student and show the notification.
-9. Show self-correction. Delete a container, then let Terraform restore it:
-
-   ```bash
-   docker rm -f helplink-tf-frontend
-   ```
-
-   ```bash
-   terraform apply
-   ```
-
-10. Open the Azure address to show the same images running in the cloud.
+Optional, if the lab PC has Docker and Terraform: run Part 2 to show the same images running locally.
 
 ## 5. How this matches the Terraform tutorials
 
@@ -265,6 +271,7 @@ To make CD run automatically after CI:
 | Resource dependencies, `for_each`, data sources | `terraform/local/main.tf` |
 | Import existing infrastructure | `terraform/helplink-infra/imports.tf` |
 | `prevent_destroy` lifecycle rule | `terraform/helplink-infra/generated.tf` |
+| Jenkins configured from code | `jenkins/casc.yaml` |
 | Automated format and validation checks | `.github/workflows/terraform.yml` |
 
 ## 6. Questions you may be asked
